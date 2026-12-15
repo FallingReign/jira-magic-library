@@ -64,7 +64,7 @@ describe('UserConverter', () => {
   });
 
   describe('AC2: Email Address Lookup', () => {
-    it('should query JIRA API with wildcard and filter by email locally', async () => {
+    it('should search JIRA by the typed email and filter locally', async () => {
       const mockUsers = [
         {
           name: 'alex',
@@ -84,10 +84,9 @@ describe('UserConverter', () => {
 
       const result = await convertUserType(emailPrimary, fieldSchema, context);
 
-      // We now fetch ALL users with '.' wildcard and filter locally
       expect(mockClient.get).toHaveBeenCalledWith(
         expect.stringContaining('/rest/api/2/user/search'),
-        { username: '.', startAt: 0, maxResults: 1000 }
+        { username: emailPrimary, startAt: 0, maxResults: 1000 }
       );
       expect(result).toEqual({ name: 'alex' });
     });
@@ -200,10 +199,9 @@ describe('UserConverter', () => {
       const result = await convertUserType(input, fieldSchema, context);
 
       expect(result).toEqual({ name: 'alex' });
-      // We now fetch ALL users with '.' wildcard and filter locally
       expect(mockClient.get).toHaveBeenCalledWith(
         expect.stringContaining('/rest/api/2/user/search'),
-        { username: '.', startAt: 0, maxResults: 1000 }
+        { username: 'alex', startAt: 0, maxResults: 1000 }
       );
     });
 
@@ -304,10 +302,9 @@ describe('UserConverter', () => {
       const result = await convertUserType(input, fieldSchema, context);
 
       expect(result).toEqual({ name: '+Help_OnCall' });
-      // We now fetch ALL users with '.' wildcard and filter locally
       expect(mockClient.get).toHaveBeenCalledWith(
         expect.stringContaining('/rest/api/2/user/search'),
-        { username: '.', startAt: 0, maxResults: 1000 }
+        { username: '+Help_OnCall', startAt: 0, maxResults: 1000 }
       );
     });
 
@@ -701,8 +698,8 @@ describe('UserConverter', () => {
 
       const result = await convertUserType('cached@example.com', fieldSchema, context);
 
-      // User directory is cached globally (users are not project-specific)
-      expect(mockCache.getLookup).toHaveBeenCalledWith('global', 'user');
+      // Search results are cached per lower-cased term
+      expect(mockCache.getLookup).toHaveBeenCalledWith('global', 'user', 'cached@example.com');
       expect(result).toEqual({ name: 'cached' });
       expect(mockClient.get).not.toHaveBeenCalled(); // Cache hit, no API call
     });
@@ -722,11 +719,12 @@ describe('UserConverter', () => {
 
       await convertUserType(emailPrimary, fieldSchema, context);
 
-      // User directory is cached globally (users are not project-specific)
+      // Search results are cached per lower-cased term
       expect(mockCache.setLookup).toHaveBeenCalledWith(
         'global',
         'user',
-        mockUsers
+        mockUsers,
+        emailPrimary.toLowerCase()
       );
     });
 
@@ -1691,7 +1689,7 @@ describe('UserConverter', () => {
         if (capturedCallback) {
           await capturedCallback();
           // setLookup should have been called by the callback
-          expect(mockCache.setLookup).toHaveBeenCalledWith('global', 'user', expect.any(Array));
+          expect(mockCache.setLookup).toHaveBeenCalledWith('global', 'user', expect.any(Array), expect.any(String));
         }
       });
     });

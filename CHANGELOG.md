@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. Only tagged releases are listed.
 
+## [3.1.1] - 2026-12-15
+
+### Fixed
+- **User lookup on Jira Server/DC 10.3+** — User fields (Reporter, Assignee, etc.) searched Jira for every user with a `.` wildcard, then matched locally. Jira 10.3 caps user search at 100 results and returns nothing past that, so most users were "not found". The converter now sends the typed value as the search term and matches locally within Jira's results. Results are cached per lower-cased term.
+
+### Changed
+- **Typo tolerance is narrower** — Fuzzy matching only sees users Jira returned for the term. Jira matches the start of usernames, emails and name words, so a typo in the first letters (for example `fcalxite`) finds nobody. Typos later in the value still resolve.
+
 ## [3.1.0] - 2026-11-07
 
 ### Added

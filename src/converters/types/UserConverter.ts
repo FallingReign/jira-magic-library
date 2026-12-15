@@ -69,32 +69,30 @@ interface UserMatch {
 }
 
 /**
- * Fetch all users from JIRA with pagination (Server/DC only)
- * 
- * Uses the "." wildcard which matches all users in JIRA Server/DC.
- * Paginates through results since API caps at 1000 per request.
- * 
- * Note: This approach is Server/DC specific. Cloud would need
- * a different strategy (e.g., /rest/api/3/users/search).
- * 
+ * Search JIRA users matching a term (paginated).
+ *
+ * Jira does the first pass of matching (start of username, email or name
+ * words); local matching then picks the best result. Jira Server/DC 10.3+
+ * caps user search at 100 results with no paging, so fetching the whole
+ * directory with a "." wildcard no longer works.
+ *
  * @param context - Converter context with client
- * @returns Array of all users
+ * @param searchTerm - Text the user typed
+ * @returns Users Jira matched for the term
  */
-async function fetchAllUsers(context: ConversionContext): Promise<JiraUser[]> {
+async function searchUsers(context: ConversionContext, searchTerm: string): Promise<JiraUser[]> {
   if (!context.client) {
     return [];
   }
 
   let endpoint = '/rest/api/2/user/search';
   let paramName = 'username';
-  let wildcard = '.';
 
   if (context.endpointResolverFn) {
     try {
       const resolver = await context.endpointResolverFn();
       endpoint = resolver.userSearch();
       paramName = resolver.userSearchParam;
-      wildcard = resolver.isCloud ? '' : '.';
     } catch {
       // Fall back to Server/DC default when auto-detection is unavailable
     }
@@ -108,7 +106,7 @@ async function fetchAllUsers(context: ConversionContext): Promise<JiraUser[]> {
   while (true) {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
     const batch = (await context.client.get(endpoint, {
-      [paramName]: wildcard,
+      [paramName]: searchTerm,
       startAt,
       maxResults,
     })) as JiraUser[];
@@ -168,15 +166,15 @@ export const convertUserType: FieldConverter = async (value, fieldSchema, contex
   // We no longer reject "invalid" emails - fuzzy matching can handle partial emails
   const isEmail = EMAIL_REGEX.test(searchTerm);
 
-  // Get full user directory from cache or API
-  // We cache ALL users and filter locally for faster bulk operations
+  // Get users matching the term from cache or API (cached per term)
+  const cacheKey = searchTerm.toLowerCase();
   let users: JiraUser[] | null = null;
   let cacheStatus: 'hit' | 'stale' | 'miss' = 'miss';
 
   // Try cache first (using global key, no issueType needed for users)
   if (context.cache) {
     try {
-      const result = await context.cache.getLookup('global', 'user');
+      const result = await context.cache.getLookup('global', 'user', cacheKey);
       if (result.value) {
         users = result.value as JiraUser[];
         cacheStatus = result.isStale ? 'stale' : 'hit';
@@ -192,14 +190,14 @@ export const convertUserType: FieldConverter = async (value, fieldSchema, contex
 
   // If stale, trigger background refresh (fire-and-forget with deduplication)
   if (cacheStatus === 'stale' && context.client && context.cache) {
-    const refreshKey = `user:global`;
+    const refreshKey = `user:global:${cacheKey}`;
     const refreshStart = Date.now();
     // Background refresh with deduplication - don't await
     // refreshOnce ensures only one API call even if multiple stale hits occur
     context.cache.refreshOnce(refreshKey, async () => {
-      const freshUsers = await fetchAllUsers(context);
+      const freshUsers = await searchUsers(context, searchTerm);
       if (freshUsers && freshUsers.length > 0 && context.cache) {
-        await context.cache.setLookup('global', 'user', freshUsers);
+        await context.cache.setLookup('global', 'user', freshUsers, cacheKey);
         const elapsed = Date.now() - refreshStart;
         // eslint-disable-next-line no-console
         console.log(`📦 [UserCache] REFRESHED - Cached ${freshUsers.length} users in ${elapsed}ms`);
@@ -212,7 +210,7 @@ export const convertUserType: FieldConverter = async (value, fieldSchema, contex
   // Fall back to API - fetch ALL users (paginated) if cache miss
   if (!users && context.client) {
     const fetchStart = Date.now();
-    users = await fetchAllUsers(context);
+    users = await searchUsers(context, searchTerm);
     const elapsed = Date.now() - fetchStart;
     // eslint-disable-next-line no-console
     console.log(`📦 [UserCache] FETCHED - Got ${users?.length || 0} users from API in ${elapsed}ms`);
@@ -220,7 +218,7 @@ export const convertUserType: FieldConverter = async (value, fieldSchema, contex
     // Cache the full user list for future lookups
     if (context.cache && users && users.length > 0) {
       try {
-        await context.cache.setLookup('global', 'user', users);
+        await context.cache.setLookup('global', 'user', users, cacheKey);
         // eslint-disable-next-line no-console
         console.log(`📦 [UserCache] CACHED - Stored ${users.length} users`);
       } catch {
