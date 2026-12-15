@@ -41,6 +41,7 @@ import { parse as parseCSV } from 'csv-parse/sync';
 import * as yaml from 'js-yaml';
 import { InputParseError, FileNotFoundError } from '../errors/index.js';
 import { preprocessQuotes, escapeAllBackslashes } from './quote-preprocessor.js';
+import { normalizeSmartQuoteDelimiters } from './smart-quotes.js';
 import { protectCustomBlocks } from './custom-block-preprocessor.js';
 
 /**
@@ -307,6 +308,7 @@ function parseContent(
 ): Record<string, unknown>[] {
   const protectedInput = shouldPreprocessCustomBlocks ? protectCustomBlocks(content, format)
     : { content, restore: (records: Record<string, unknown>[]) => records };
+  const normalized = normalizeSmartQuoteDelimiters(protectedInput.content, format);
   const parseFormat = (text: string, compatibility = false): Record<string, unknown>[] => {
     switch (format) {
       case 'csv': return parseCSVContent(text);
@@ -318,10 +320,10 @@ function parseContent(
   let records: Record<string, unknown>[];
   try {
     // Valid input always follows the format's normal rules, even in compatibility mode.
-    records = parseFormat(protectedInput.content);
+    records = parseFormat(normalized);
   } catch (error) {
     if (!shouldPreprocessQuotes) throw error;
-    records = parseFormat(preprocessQuotes(protectedInput.content, format), true);
+    records = parseFormat(preprocessQuotes(normalized, format), true);
   }
   return protectedInput.restore(records);
 }
