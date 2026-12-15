@@ -38,7 +38,7 @@ describe('converter deployment and cache boundaries', () => {
     const client = { get: jest.fn().mockResolvedValue([{ name: 'alice', accountId: 'a', displayName: 'Alice', active: true, emailAddress: 'alice@example.com' }]) };
     expect(await convertUserType('alice@example.com', field('user'), { ...base, client: client as any, endpointResolverFn: resolverFn })).toBeDefined();
     expect(client.get.mock.calls[0][0]).toBe(deployment === 'cloud' ? '/rest/api/3/user/search' : '/rest/api/2/user/search');
-    expect(client.get.mock.calls[0][1]).toHaveProperty(deployment === 'cloud' ? 'query' : 'username', deployment === 'cloud' ? '' : '.');
+    expect(client.get.mock.calls[0][1]).toHaveProperty(deployment === 'cloud' ? 'query' : 'username', 'alice@example.com');
   });
   it('handles two missing optional user sort fields equally', () => {
     expect(__userConverterInternals.compareStrings()).toBe(0);
