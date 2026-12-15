@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented here. Only tagged releases are listed.
 
+## [3.1.2] - 2026-12-15
+
+### Fixed
+- Curly double quotes (“ ”) from Slack and other editors are now treated as `"` when they open or close a value in YAML, JSON and CSV input. Curly quotes inside text are kept. Curly single quotes are not changed, to protect apostrophes.
+
 ## [3.1.1] - 2026-12-15
 
 ### Fixed
